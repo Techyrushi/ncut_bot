@@ -345,26 +345,44 @@ it('shows one customer thread with history and unread messages from prior conver
       status: 'RECEIVED',
       timestamp: new Date(),
     },
+    {
+      customerId: customer._id,
+      conversationId: current._id,
+      whatsappMessageId: 'wamid.current-thread-image',
+      direction: 'INBOUND',
+      messageType: 'IMAGE',
+      content: { image: { url: 'https://app.example.test/uploads/whatsapp/image.png', caption: 'Product photo' } },
+      status: 'RECEIVED',
+      timestamp: new Date(Date.now() + 1_000),
+    },
   ]);
   jest.spyOn(global, 'fetch').mockResolvedValue(new Response(null, { status: 200 }));
 
   const list = await request(app).get('/api/v1/conversations').set('authorization', `Bearer ${token}`);
   expect(list.body.data.total).toBe(1);
   expect(list.body.data.items).toHaveLength(1);
-  expect(list.body.data.items[0]).toMatchObject({ _id: current.id, unreadCount: 2 });
+  expect(list.body.data.items[0]).toMatchObject({ _id: current.id, unreadCount: 3 });
 
   const history = await request(app)
     .get(`/api/v1/conversations/${current.id}/messages`)
     .set('authorization', `Bearer ${token}`);
-  expect(history.body.data.map((message: { content: { text: string } }) => message.content.text)).toEqual([
+  expect(history.body.data
+    .filter((message: { content?: { text?: string } }) => typeof message.content?.text === 'string')
+    .map((message: { content: { text: string } }) => message.content.text)).toEqual([
     'Previous question',
     'Current question',
   ]);
+  expect(history.body.data.find((message: { whatsappMessageId: string }) =>
+    message.whatsappMessageId === 'wamid.current-thread-image',
+  )).toMatchObject({
+    messageType: 'IMAGE',
+    content: { image: { url: 'https://app.example.test/uploads/whatsapp/image.png', caption: 'Product photo' } },
+  });
 
   const read = await request(app)
     .post(`/api/v1/conversations/${current.id}/read`)
     .set('authorization', `Bearer ${token}`);
-  expect(read.body.data.readCount).toBe(2);
+  expect(read.body.data.readCount).toBe(3);
 });
 
 it('requires explicit consent before starting a WhatsApp conversation', async () => {

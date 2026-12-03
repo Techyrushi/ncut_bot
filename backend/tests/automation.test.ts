@@ -1,4 +1,6 @@
 import { createHmac } from 'node:crypto';
+import { basename, resolve } from 'node:path';
+import { rm } from 'node:fs/promises';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { MongoMemoryServer } from 'mongodb-memory-server';
@@ -91,6 +93,95 @@ async function deliverPendingActions(): Promise<void> {
 }
 
 describe('WhatsApp webhook', () => {
+  const inboundMediaCases: Array<{
+    type: 'image' | 'video' | 'document';
+    mediaId: string;
+    mimeType: string;
+    content: Record<string, unknown>;
+    expectedType: string;
+  }> = [
+    {
+      type: 'image',
+      mediaId: '10001',
+      mimeType: 'image/png',
+      content: { image: { id: '10001', caption: 'Product photo' } },
+      expectedType: 'IMAGE',
+    },
+    {
+      type: 'video',
+      mediaId: '10002',
+      mimeType: 'video/mp4',
+      content: { video: { id: '10002', caption: 'Product demo' } },
+      expectedType: 'VIDEO',
+    },
+    {
+      type: 'document',
+      mediaId: '10003',
+      mimeType: 'application/pdf',
+      content: { document: { id: '10003', filename: 'catalogue.pdf', caption: 'Catalogue' } },
+      expectedType: 'DOCUMENT',
+    },
+  ];
+
+  it.each(inboundMediaCases)('downloads and persists inbound $type media for conversation history', async (testCase) => {
+    const bytes = Buffer.from(`stored-${testCase.type}-fixture`);
+    const mediaUrl = `https://lookaside.fbsbx.com/whatsapp_business/attachments/${testCase.mediaId}`;
+    jest.spyOn(global, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/messages')) {
+        return new Response(JSON.stringify({ messages: [{ id: 'wamid.media-welcome' }] }), { status: 200 });
+      }
+      if (url.startsWith('https://graph.facebook.com/')) {
+        expect(new Headers(init?.headers).get('authorization')).toBe('Bearer test-access-token');
+        return new Response(
+          JSON.stringify({ url: mediaUrl, mime_type: testCase.mimeType, file_size: bytes.length }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url === mediaUrl) {
+        expect(new Headers(init?.headers).get('authorization')).toBe('Bearer test-access-token');
+        return new Response(bytes, { status: 200, headers: { 'content-type': testCase.mimeType } });
+      }
+      throw new Error(`Unexpected fetch URL: ${url}`);
+    });
+
+    const messageId = `wamid.inbound-${testCase.type}-media`;
+    await WebhookEvent.create({
+      eventId: `message:${messageId}`,
+      eventType: 'message',
+      payload: {
+        message: {
+          id: messageId,
+          from: '15550001111',
+          timestamp: String(Math.floor(Date.now() / 1000)),
+          type: testCase.type,
+          ...testCase.content,
+        },
+        contacts: [],
+      },
+    });
+
+    let uploadedPath = '';
+    try {
+      await processPendingWebhookEvents();
+      const saved = await Message.findOne({ whatsappMessageId: messageId }).lean();
+      expect(saved?.messageType).toBe(testCase.expectedType);
+      const media = (saved?.content as Record<string, Record<string, unknown>>)[testCase.type];
+      if (!media) throw new Error(`Saved inbound message is missing ${testCase.type} content`);
+      expect(new URL(String(media.url)).pathname).toMatch(/^\/uploads\/whatsapp\//);
+      if (testCase.type === 'document') expect(media.filename).toBe('catalogue.pdf');
+
+      uploadedPath = new URL(String(media.url)).pathname;
+      const served = await request(app).get(uploadedPath);
+      expect(served.status).toBe(200);
+      expect(served.body).toEqual(bytes);
+    } finally {
+      if (uploadedPath) {
+        await rm(resolve(process.cwd(), 'uploads', 'whatsapp', basename(uploadedPath)), { force: true });
+      }
+    }
+  });
+
   it('verifies the GET challenge only for the configured verify token', async () => {
     const accepted = await request(app)
       .get('/api/v1/webhooks/whatsapp')

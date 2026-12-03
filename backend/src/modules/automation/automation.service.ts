@@ -11,6 +11,7 @@ import { DEFAULT_WELCOME_MESSAGE, WorkspaceSettings } from '../../database/model
 import { whatsappService } from '../whatsapp/whatsapp.service';
 import { webPushService, isWebPushConfigured } from '../push/web-push.service';
 import { parseWhatsAppTimestamp } from '../whatsapp/service-window';
+import { downloadWhatsAppMedia } from '../whatsapp/whatsapp-media';
 import { phoneNumberCandidates } from '../customers/phone-number';
 
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -50,7 +51,9 @@ type IncomingMessage = {
   type: string;
   text?: { body?: string };
   button?: { text?: string; payload?: string };
-  image?: { id?: string; caption?: string };
+  image?: { id?: string; caption?: string; url?: string; mime_type?: string };
+  video?: { id?: string; caption?: string; url?: string; mime_type?: string };
+  document?: { id?: string; caption?: string; filename?: string; url?: string; mime_type?: string };
   interactive?: {
     button_reply?: { id: string; title: string };
     list_reply?: { id: string; title: string };
@@ -127,7 +130,38 @@ function messageContent(message: IncomingMessage): Record<string, unknown> {
   if (message.interactive?.button_reply) return { interactive: message.interactive.button_reply };
   if (message.interactive?.list_reply) return { interactive: message.interactive.list_reply };
   if (message.image) return { image: message.image };
+  if (message.video) return { video: message.video };
+  if (message.document) return { document: message.document };
   return { type: message.type };
+}
+
+async function persistIncomingMedia(message: IncomingMessage): Promise<IncomingMessage> {
+  const mediaType = (['image', 'video', 'document'] as const).find(
+    (type) => typeof message[type]?.id === 'string',
+  );
+  if (!mediaType) return message;
+
+  const existing = await Message.findOne({ whatsappMessageId: message.id }).select('content').lean();
+  const existingMedia =
+    existing?.content && typeof existing.content === 'object'
+      ? (existing.content as Record<string, unknown>)[mediaType]
+      : undefined;
+  if (existingMedia && typeof existingMedia === 'object' && 'url' in existingMedia) return message;
+
+  const media = message[mediaType];
+  if (!media?.id) return message;
+  const storedMedia = await downloadWhatsAppMedia(media.id, mediaType);
+  const updatedMessage = {
+    ...message,
+    [mediaType]: { ...media, ...storedMedia },
+  };
+  if (existing) {
+    await Message.updateOne(
+      { whatsappMessageId: message.id },
+      { $set: { content: messageContent(updatedMessage) } },
+    );
+  }
+  return updatedMessage;
 }
 
 async function findOrUpdateIncomingCustomer(
@@ -249,6 +283,7 @@ export class AutomationService {
     const recipient = message.from ?? message.from_user_id;
     const customerIdentity = message.from_user_id ?? recipient;
     if (!recipient || !customerIdentity) throw new Error('Incoming WhatsApp message has no sender identity');
+    message = await persistIncomingMedia(message);
     const customer = await findOrUpdateIncomingCustomer(message, customerIdentity, profileName);
     const receivedAt = parseWhatsAppTimestamp(message.timestamp);
     let conversation = await Conversation.findOne({
@@ -457,7 +492,7 @@ export class AutomationService {
           direction: 'INBOUND',
           messageType: message.interactive || message.button
             ? 'INTERACTIVE'
-            : ['TEXT', 'IMAGE', 'TEMPLATE'].includes(message.type.toUpperCase())
+            : ['TEXT', 'IMAGE', 'VIDEO', 'DOCUMENT', 'TEMPLATE'].includes(message.type.toUpperCase())
               ? message.type.toUpperCase()
               : 'UNKNOWN',
           content: messageContent(message),
