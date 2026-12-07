@@ -914,10 +914,13 @@ export function ConversationsPage() {
   const [interactiveButtonTitles, setInteractiveButtonTitles] = useState('');
   const [serviceWindowRejected, setServiceWindowRejected] = useState(false);
   const [showNewChat, setShowNewChat] = useState(false);
+  const [conversationSearch, setConversationSearch] = useState('');
+  const [conversationFilter, setConversationFilter] = useState<'ALL' | 'UNREAD' | 'OPEN' | 'CLOSED'>('ALL');
+  const deferredConversationSearch = useDeferredValue(conversationSearch.trim().toLowerCase());
   const [newChatForm, setNewChatForm] = useState({
     phoneNumber: '',
     name: '',
-    consentSource: 'Meta Business',
+    consentSource: '',
     consentConfirmed: false,
   });
   const lastReadRequest = useRef('');
@@ -971,12 +974,33 @@ export function ConversationsPage() {
       (await api.post<ApiResponse<{ conversationId: string }>>('/conversations/start', newChatForm)).data.data,
     onSuccess: async ({ conversationId }) => {
       setShowNewChat(false);
-      setNewChatForm({ phoneNumber: '', name: '', consentSource: 'Meta Business', consentConfirmed: false });
+      setNewChatForm({ phoneNumber: '', name: '', consentSource: '', consentConfirmed: false });
       await client.invalidateQueries({ queryKey: ['conversations'] });
       setSearchParams({ conversation: conversationId });
     },
   });
   const selected = conversations.data?.find((conversation) => conversation._id === selectedId);
+  const conversationItems = conversations.data ?? [];
+  const unreadConversationCount = conversationItems.filter((conversation) => Number(conversation.unreadCount ?? 0) > 0).length;
+  const visibleConversations = (conversations.data ?? []).filter((conversation) => {
+    const matchesFilter =
+      conversationFilter === 'ALL' ||
+      (conversationFilter === 'UNREAD' && Number(conversation.unreadCount ?? 0) > 0) ||
+      (conversationFilter === 'OPEN' && conversation.status !== 'CLOSED') ||
+      (conversationFilter === 'CLOSED' && conversation.status === 'CLOSED');
+    if (!matchesFilter) return false;
+    if (!deferredConversationSearch) return true;
+    const customer = conversation.customerId;
+    const searchableText = [
+      display(customer),
+      customerPhone(customer),
+      conversationPreview(conversation),
+      conversation.status,
+    ]
+      .join(' ')
+      .toLowerCase();
+    return searchableText.includes(deferredConversationSearch);
+  });
   const lastInboundMessageAt = selected?.lastInboundMessageAt
     ? new Date(String(selected.lastInboundMessageAt)).getTime()
     : 0;
@@ -1135,8 +1159,18 @@ export function ConversationsPage() {
   });
   function closeNewChat(): void {
     setShowNewChat(false);
-    setNewChatForm({ phoneNumber: '', name: '', consentSource: 'Meta Business', consentConfirmed: false });
+    setNewChatForm({ phoneNumber: '', name: '', consentSource: '', consentConfirmed: false });
     startConversation.reset();
+  }
+  function openOptInDialog(): void {
+    setNewChatForm({
+      phoneNumber: customerPhone(selected?.customerId),
+      name: display(selected?.customerId) === '—' ? '' : display(selected?.customerId),
+      consentSource: '',
+      consentConfirmed: false,
+    });
+    startConversation.reset();
+    setShowNewChat(true);
   }
   function submitReply(event: FormEvent): void {
     event.preventDefault();
@@ -1163,7 +1197,7 @@ export function ConversationsPage() {
   }
 
   return (
-    <div className="page-stack">
+    <div className={`page-stack conversation-page ${selectedId ? 'mobile-chat-open' : ''}`}>
       <div className="page-heading">
         <div>
           <div className="eyebrow">MESSAGING / INBOX</div>
@@ -1192,7 +1226,40 @@ export function ConversationsPage() {
         <section className="panel conversation-list">
           <div className="conversation-list-heading">
             <div className="eyebrow">RECENT THREADS</div>
-            <span>{conversations.data?.length ?? 0}</span>
+            <span>
+              {deferredConversationSearch
+                ? `${visibleConversations.length} / ${conversations.data?.length ?? 0}`
+                : conversations.data?.length ?? 0}
+            </span>
+          </div>
+          <label className="conversation-search">
+            <span aria-hidden="true">⌕</span>
+            <input
+              type="search"
+              aria-label="Search conversations"
+              placeholder="Search name or number"
+              value={conversationSearch}
+              onChange={(event) => setConversationSearch(event.target.value)}
+            />
+          </label>
+          <div className="conversation-filters" role="group" aria-label="Filter conversations">
+            {([
+              ['ALL', 'All', conversationItems.length],
+              ['UNREAD', 'Unread', unreadConversationCount],
+              ['OPEN', 'Open', conversationItems.filter((conversation) => conversation.status !== 'CLOSED').length],
+              ['CLOSED', 'Closed', conversationItems.filter((conversation) => conversation.status === 'CLOSED').length],
+            ] as const).map(([filter, label, count]) => (
+              <button
+                type="button"
+                key={filter}
+                className={`conversation-filter ${conversationFilter === filter ? 'active' : ''}`}
+                aria-pressed={conversationFilter === filter}
+                onClick={() => setConversationFilter(filter)}
+              >
+                {label}
+                <span>{count}</span>
+              </button>
+            ))}
           </div>
           {conversations.isLoading && <div className="empty-row">Loading conversations…</div>}
           {conversations.isError && (
@@ -1200,7 +1267,7 @@ export function ConversationsPage() {
               {conversations.error instanceof Error ? conversations.error.message : 'Unable to load conversations.'}
             </div>
           )}
-          {(conversations.data ?? []).map((conversation) => (
+          {visibleConversations.map((conversation) => (
             <button
               className={`conversation-entry ${selectedId === conversation._id ? 'selected' : ''}`}
               key={conversation._id}
@@ -1217,8 +1284,12 @@ export function ConversationsPage() {
               )}
             </button>
           ))}
-          {!conversations.isLoading && !conversations.isError && conversations.data?.length === 0 && (
-            <div className="empty-row">No conversations yet.</div>
+          {!conversations.isLoading && !conversations.isError && visibleConversations.length === 0 && (
+            <div className="empty-row">
+              {deferredConversationSearch || conversationFilter !== 'ALL'
+                ? 'No conversations match these filters.'
+                : 'No conversations yet.'}
+            </div>
           )}
         </section>
         <section className="panel message-thread">
@@ -1566,6 +1637,11 @@ export function ConversationsPage() {
                   {sendTemplate.isError && (
                     <div className="alert error">
                       {sendTemplate.error instanceof Error ? sendTemplate.error.message : 'Template was not sent.'}
+                      {isOptInRequiredError(sendTemplate.error) && (
+                        <button type="button" className="secondary-button" onClick={openOptInDialog}>
+                          Record verified opt-in
+                        </button>
+                      )}
                     </div>
                   )}
                   <div className="composer-footer">
@@ -1645,12 +1721,14 @@ export function ConversationsPage() {
                 <input
                   required
                   maxLength={500}
-                  readOnly
                   value={newChatForm.consentSource}
+                  placeholder="e.g. website signup or Meta lead form"
+                  onChange={(event) =>
+                    setNewChatForm((current) => ({ ...current, consentSource: event.target.value }))
+                  }
                 />
                 <span className="form-hint">
-                  Use this source only when you have verified that the customer explicitly opted in through Meta
-                  Business.
+                  Enter where and how the customer explicitly agreed to receive WhatsApp messages.
                 </span>
               </label>
               <label className="new-chat-consent">
@@ -1668,8 +1746,8 @@ export function ConversationsPage() {
                 </span>
               </label>
               <p className="form-hint">
-                If the customer has not messaged first, only an approved template can start the chat. Creating this
-                conversation does not send a message.
+                Only record opt-in after verifying consent. If this customer previously opted out, record their new
+                explicit consent in Customers first. Creating this conversation does not send a message.
               </p>
               {startConversation.isError && (
                 <div className="alert error" role="alert">
@@ -1887,6 +1965,17 @@ function isServiceWindowExpired(value: unknown): boolean {
   const error = isRecord(data) ? data.error : undefined;
   if (isRecord(error) && error.code === 'SERVICE_WINDOW_EXPIRED') return true;
   return typeof value.message === 'string' && value.message.toLowerCase().includes('service window has expired');
+}
+
+function isOptInRequiredError(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const response = value.response;
+  const data = isRecord(response) ? response.data : undefined;
+  const error = isRecord(data) ? data.error : undefined;
+  return (
+    (isRecord(error) && error.code === 'CUSTOMER_OPT_IN_REQUIRED') ||
+    (typeof value.message === 'string' && value.message.toLowerCase().includes('opt-in is required'))
+  );
 }
 
 function formatCountdown(milliseconds: number): string {

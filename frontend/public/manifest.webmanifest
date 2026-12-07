@@ -1,14 +1,17 @@
 {
   "name": "N-CUT Abrasives Sales Console",
   "short_name": "N-CUT",
+  "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "background_color": "#101a30",
   "theme_color": "#101a30",
+  "description": "N-CUT Abrasives sales and WhatsApp conversations.",
   "icons": [
     {
-      "src": "/favicon.svg",
+      "src": "/app-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
