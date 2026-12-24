@@ -21,6 +21,14 @@ const schema = z
     WHATSAPP_CATALOG_ID: z.string().trim().optional().default(''),
     WHATSAPP_APP_SECRET: optionalSecret,
     WHATSAPP_VERIFY_TOKEN: optionalSecret,
+    META_APP_ID: optionalSecret,
+    META_APP_SECRET: optionalSecret,
+    META_CONFIG_ID: optionalSecret,
+    META_REDIRECT_URI: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().url().optional().default(''),
+    ),
+    META_TOKEN_ENCRYPTION_KEY: optionalSecret,
     META_GRAPH_API_VERSION: z
       .string()
       .regex(/^v\d+\.\d+$/)

@@ -12,6 +12,7 @@ import { SystemLogsPage } from './pages/SystemLogsPage';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AccountSecurityPage } from './pages/AccountSecurityPage';
 import { BulkCampaignsPage } from './pages/BulkCampaignsPage';
+import { MetaBusinessPage } from './pages/MetaBusinessPage';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
 
@@ -37,6 +38,7 @@ export default function App() {
                 <Route path="sales-team" element={<TeamPage />} />
                 <Route path="templates" element={<TemplatesPage />} />
                 <Route path="whatsapp" element={<WhatsAppSetupPage />} />
+                <Route path="settings/integrations/meta-business" element={<MetaBusinessPage />} />
                 <Route path="automation" element={<AutomationSettingsPage />} />
                 <Route path="account-security" element={<AccountSecurityPage />} />
                 <Route path="logs" element={<SystemLogsPage />} />

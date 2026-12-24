@@ -7,23 +7,66 @@ import type { ApiResponse, PageResult } from '../types/api';
 
 type NotificationConversation = Record<string, unknown> & { _id: string };
 
-const navItems = [
-  ['/', 'Overview'],
-  ['/products', 'Products'],
-  ['/customers', 'Customers'],
-  ['/conversations', 'Conversations'],
-  ['/bulk-campaigns', 'Bulk messages'],
-  ['/leads', 'Leads'],
-  ['/whatsapp', 'WhatsApp setup'],
-  ['/account-security', 'Account security'],
-  ['/logs', 'System logs'],
+type NavGroup = {
+  label: string;
+  items: Array<{ path: string; label: string; iconPath: string; adminOnly?: boolean }>;
+};
+
+const navGroups: NavGroup[] = [
+  {
+    label: 'Core CRM',
+    items: [
+      { path: '/', label: 'Overview', iconPath: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6' },
+      { path: '/products', label: 'Products', iconPath: 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4' },
+      { path: '/customers', label: 'Customers', iconPath: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z' },
+      { path: '/conversations', label: 'Conversations', iconPath: 'M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z' },
+      { path: '/leads', label: 'Leads', iconPath: 'M13 7h8m0 0v8m0-8l-8 8-4-4-6 6' },
+    ],
+  },
+  {
+    label: 'Automation',
+    items: [
+      { path: '/bulk-campaigns', label: 'Bulk messages', iconPath: 'M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z', adminOnly: true },
+    ],
+  },
+  {
+    label: 'Integrations & Admin',
+    items: [
+      { path: '/whatsapp', label: 'WhatsApp setup', iconPath: 'M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z' },
+      { path: '/settings/integrations/meta-business', label: 'Meta Business', iconPath: 'M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4' },
+      { path: '/account-security', label: 'Account security', iconPath: 'M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z' },
+      { path: '/logs', label: 'System logs', iconPath: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z', adminOnly: true },
+    ],
+  },
 ];
+
+function getBreadcrumb(pathname: string): string {
+  const map: Record<string, string> = {
+    '/': 'Overview',
+    '/products': 'Products',
+    '/customers': 'Customers',
+    '/conversations': 'Conversations',
+    '/bulk-campaigns': 'Bulk Messages',
+    '/leads': 'Leads',
+    '/whatsapp': 'WhatsApp Setup',
+    '/settings/integrations/meta-business': 'Integrations / Meta Business',
+    '/account-security': 'Account Security',
+    '/logs': 'System Logs',
+  };
+  if (pathname.startsWith('/leads/')) return 'Leads / Detail';
+  return map[pathname] ?? 'Overview';
+}
 
 export function AdminLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem('ncut-sidebar-collapsed') === 'true');
+  const [theme, setTheme] = useState<'light' | 'dark'>(() =>
+    localStorage.getItem('ncut-theme') === 'dark' ? 'dark' : 'light',
+  );
+  const [profileOpen, setProfileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notificationFlash, setNotificationFlash] = useState(false);
   const [pushState, setPushState] = useState<
@@ -61,9 +104,19 @@ export function AdminLayout() {
   });
 
   useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('ncut-theme', theme);
+  }, [theme]);
+
+  useEffect(() => {
+    localStorage.setItem('ncut-sidebar-collapsed', String(sidebarCollapsed));
+  }, [sidebarCollapsed]);
+
+  useEffect(() => {
     setMobileMenuOpen(false);
     setPushHelpOpen(false);
     setNotificationsOpen(false);
+    setProfileOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
@@ -172,13 +225,30 @@ export function AdminLayout() {
   }, [unreadTotal]);
   return (
     <div className="app-shell">
-      <aside className={`sidebar ${mobileMenuOpen ? 'mobile-menu-open' : ''}`}>
-        <div className="brand">
-          <img className="brand-logo" src="/ncut_logo.jpeg" alt="N-CUT Abrasives" />
-          <div>
-            <strong>N-CUT</strong>
-            <span>ABRASIVES SALES</span>
+      <aside className={`sidebar ${mobileMenuOpen ? 'mobile-menu-open' : ''} ${sidebarCollapsed ? 'is-collapsed' : ''}`}>
+        <div className="sidebar-top-row">
+          <div className="brand">
+            <img className="brand-logo" src="/ncut_logo.jpeg" alt="N-CUT Abrasives" />
+            <div>
+              <strong>N-CUT</strong>
+              <span>ABRASIVES SALES</span>
+            </div>
           </div>
+          <button
+            type="button"
+            className="sidebar-collapse-btn"
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            onClick={() => setSidebarCollapsed((c) => !c)}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              {sidebarCollapsed ? (
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+              ) : (
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+              )}
+            </svg>
+          </button>
         </div>
         <button
           type="button"
@@ -192,32 +262,44 @@ export function AdminLayout() {
           <span />
           <span />
         </button>
-        <div className="workspace-label">WORKSPACE</div>
         <div className="sidebar-navigation">
           <nav id="primary-navigation" className="nav-list">
-            {navItems
-              .filter(
-                ([path]) =>
-                  (path !== '/logs' || user?.role === 'ADMIN') &&
-                  (path !== '/bulk-campaigns' || user?.role === 'ADMIN'),
-              )
-              .map(([path, label], index) => (
-                <NavLink
-                  key={path}
-                  to={path}
-                  end={path === '/'}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-                >
-                  <span className="nav-index">{String(index + 1).padStart(2, '0')}</span>
-                  {label}
-                  {label === 'Leads' && Number(unreadLeads.data ?? 0) > 0 && (
-                    <span className="nav-badge" aria-label={`${unreadLeads.data} unread leads`}>
-                      {Number(unreadLeads.data) > 99 ? '99+' : unreadLeads.data}
-                    </span>
-                  )}
-                </NavLink>
-              ))}
+            {navGroups.map((group) => {
+              const visibleItems = group.items.filter((item) => !item.adminOnly || user?.role === 'ADMIN');
+              if (!visibleItems.length) return null;
+              return (
+                <div key={group.label}>
+                  <div className="nav-group-label">{group.label}</div>
+                  {visibleItems.map((item) => (
+                    <NavLink
+                      key={item.path}
+                      to={item.path}
+                      end={item.path === '/'}
+                      title={sidebarCollapsed ? item.label : undefined}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+                    >
+                      <svg
+                        className="nav-icon-svg"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        aria-hidden="true"
+                      >
+                        <path strokeLinecap="round" strokeLinejoin="round" d={item.iconPath} />
+                      </svg>
+                      <span className="nav-item-label">{item.label}</span>
+                      {item.label === 'Leads' && Number(unreadLeads.data ?? 0) > 0 && (
+                        <span className="nav-badge" aria-label={`${unreadLeads.data} unread leads`}>
+                          {Number(unreadLeads.data) > 99 ? '99+' : unreadLeads.data}
+                        </span>
+                      )}
+                    </NavLink>
+                  ))}
+                </div>
+              );
+            })}
           </nav>
           <div className="sidebar-footer">
             <div className="avatar">{user?.name.slice(0, 1).toUpperCase()}</div>
@@ -229,13 +311,14 @@ export function AdminLayout() {
               type="button"
               className="logout-button"
               aria-label="Log out"
+              title="Log out"
               onClick={() => {
                 logout();
                 navigate('/login');
               }}
             >
               <span aria-hidden="true">↗</span>
-              Logout
+              <span className="logout-label">Logout</span>
             </button>
           </div>
         </div>
@@ -243,10 +326,31 @@ export function AdminLayout() {
       <main className="main-panel">
         <header className="topbar">
           <div>
-            <span className="eyebrow">N-CUT ABRASIVES / OPERATIONS</span>
-            <strong>Product catalogue & sales</strong>
+            <div className="topbar-breadcrumbs">
+              <span>N-CUT CRM</span>
+              <span aria-hidden="true">/</span>
+              <strong>{getBreadcrumb(location.pathname)}</strong>
+            </div>
           </div>
           <div className="topbar-right">
+            <button
+              type="button"
+              className="theme-toggle-btn"
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+            >
+              {theme === 'dark' ? (
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <circle cx="12" cy="12" r="4" />
+                  <path strokeLinecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41" />
+                </svg>
+              ) : (
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+                </svg>
+              )}
+            </button>
             <span className={`live-indicator ${channel.data?.configured ? 'ready' : 'warning'}`} />
             {channel.isLoading
               ? 'Checking WhatsApp'
@@ -370,6 +474,56 @@ export function AdminLayout() {
                     }}
                   >
                     Open conversations
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className="profile-menu">
+              <button
+                type="button"
+                className="profile-trigger"
+                aria-expanded={profileOpen}
+                onClick={() => setProfileOpen((open) => !open)}
+              >
+                <span className="profile-avatar-sm">{user?.name.slice(0, 1).toUpperCase()}</span>
+                <span className="hidden sm:inline">{user?.name}</span>
+              </button>
+              {profileOpen && (
+                <div className="profile-dropdown">
+                  <div className="profile-dropdown-header">
+                    <strong>{user?.name}</strong>
+                    <span>{user?.role === 'ADMIN' ? 'Administrator' : 'Sales Representative'}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="profile-dropdown-item"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      navigate('/account-security');
+                    }}
+                  >
+                    Account security
+                  </button>
+                  <button
+                    type="button"
+                    className="profile-dropdown-item"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      navigate('/settings/integrations/meta-business');
+                    }}
+                  >
+                    Meta Business integration
+                  </button>
+                  <button
+                    type="button"
+                    className="profile-dropdown-item danger"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      logout();
+                      navigate('/login');
+                    }}
+                  >
+                    Log out
                   </button>
                 </div>
               )}

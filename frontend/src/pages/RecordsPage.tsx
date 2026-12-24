@@ -181,17 +181,42 @@ export function RecordsPage({ kind, title, eyebrow }: RecordPageProps) {
 
   return (
     <div className="page-stack">
-      <div className="page-heading">
-        <div>
-          <div className="eyebrow">{eyebrow}</div>
-          <h1>{title}</h1>
-          <p>
-            {kind === 'customers'
-              ? 'New contacts stay UNKNOWN until opt-in is verified. Record consent before sending business-initiated messages.'
-              : 'Find customer records and review their WhatsApp activity.'}
-          </p>
+      <section className="dashboard-welcome-compact">
+        <div className="flex items-start gap-3.5">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#fdf2ec] text-[#c25e2a] border border-[#f5d0bc]">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+          </div>
+          <div>
+            <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#c25e2a]">{eyebrow}</div>
+            <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
+            <p className="mt-1 text-sm text-slate-600">
+              {kind === 'customers'
+                ? 'New contacts stay UNKNOWN until opt-in is verified. Record consent before sending business-initiated messages.'
+                : 'Find customer records and review their WhatsApp activity.'}
+            </p>
+          </div>
         </div>
-      </div>
+        {kind === 'customers' && (
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              {total.toLocaleString()} total contacts
+            </span>
+            <button
+              type="button"
+              className="secondary-button inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold"
+              onClick={() => void downloadConsentSample()}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              Download Excel sample
+            </button>
+          </div>
+        )}
+      </section>
       {notice && (
         <div
           className={`alert ${updateOptIn.isError || updateOptInBulk.isError || deleteCustomer.isError ? 'error' : ''}`}
@@ -204,42 +229,114 @@ export function RecordsPage({ kind, title, eyebrow }: RecordPageProps) {
         </div>
       )}
       {kind === 'customers' && (
-        <form className="panel" onSubmit={(event) => void importConsentedCustomers(event)}>
-          <div className="eyebrow">CUSTOMER CONSENT IMPORT</div>
-          <h2>Import opted-in contacts</h2>
-          <p>
-            Upload a CSV/XLSX with Phone Number, Consent Status, and Consent Source columns. Each row must
-            state OPTED_IN and include the actual consent source. Customer Name and Consent Date are optional.
-            Existing opted-in contacts are skipped, and existing opt-outs are preserved and excluded.
-          </p>
-          <button type="button" className="text-button" onClick={() => void downloadConsentSample()}>
-            Download Excel sample
-          </button>
-          <label className="campaign-file-label">
-            Consent spreadsheet
-            <input
-              type="file"
-              accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-              required
-              onChange={(event) => setConsentImportFile(event.target.files?.[0])}
-            />
-            <span className="form-hint">Up to 500 contacts and 5 MB.</span>
-          </label>
-          <label className="consent-import-confirmation">
-            <input
-              type="checkbox"
-              checked={consentImportConfirmed}
-              onChange={(event) => setConsentImportConfirmed(event.target.checked)}
-            />{' '}
-            <span>I verified that every listed person explicitly consented to receive WhatsApp messages.</span>
-          </label>
-          <button
-            type="submit"
-            className="primary-button"
-            disabled={consentImportBusy || !consentImportFile || !consentImportConfirmed}
-          >
-            {consentImportBusy ? 'Importing consent…' : 'Import contacts and consent'}
-          </button>
+        <form
+          className="panel !p-6 space-y-5"
+          onSubmit={(event) => void importConsentedCustomers(event)}
+        >
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
+            <div>
+              <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#c25e2a]">
+                CUSTOMER CONSENT IMPORT
+              </div>
+              <h2 className="mt-1 text-lg font-bold tracking-tight text-slate-900">Import opted-in contacts</h2>
+              <p className="mt-1 max-w-2xl text-[13.5px] leading-relaxed text-slate-600">
+                Upload a CSV or XLSX spreadsheet with verified WhatsApp opt-in records. Existing opted-in contacts are
+                automatically skipped, and existing opt-outs are strictly preserved and excluded.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="secondary-button inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
+              onClick={() => void downloadConsentSample()}
+            >
+              Download sample (.xlsx)
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            {/* Left: Column Requirements */}
+            <div className="lg:col-span-5 space-y-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-500">Spreadsheet Requirements</div>
+              <ul className="space-y-2.5 text-[13px] text-slate-700">
+                <li className="flex items-start gap-2">
+                  <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[10px] font-bold text-emerald-700">
+                    ✓
+                  </span>
+                  <span>
+                    <strong className="font-semibold text-slate-900">Required columns:</strong> Phone Number, Consent
+                    Status (<code className="rounded bg-white px-1 py-0.5 text-xs font-semibold text-[#c25e2a] border border-slate-200">OPTED_IN</code>), and Consent Source.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[10px] font-bold text-slate-700">
+                    i
+                  </span>
+                  <span>
+                    <strong className="font-semibold text-slate-900">Optional columns:</strong> Customer Name and
+                    Consent Date.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-amber-100 text-[10px] font-bold text-amber-800">
+                    !
+                  </span>
+                  <span>
+                    <strong className="font-semibold text-slate-900">Limits &amp; safety:</strong> Up to 500 contacts
+                    and 5 MB per upload. Opted-out contacts are never overwritten.
+                  </span>
+                </li>
+              </ul>
+            </div>
+
+            {/* Right: Upload Dropzone & Confirmation */}
+            <div className="lg:col-span-7 flex flex-col justify-between gap-4">
+              <label className="group relative flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/50 px-5 py-6 text-center transition hover:border-[#c25e2a] hover:bg-[#fdf2ec]/40">
+                <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#c25e2a] shadow-sm border border-slate-200">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                  </svg>
+                </div>
+                <span className="text-sm font-semibold text-slate-900">
+                  {consentImportFile ? consentImportFile.name : 'Click to select consent spreadsheet (.csv or .xlsx)'}
+                </span>
+                <span className="mt-1 text-xs text-slate-500">
+                  {consentImportFile
+                    ? `${(consentImportFile.size / 1024).toFixed(1)} KB selected — ready to import`
+                    : 'Supports CSV and Excel (.xlsx) up to 5 MB'}
+                </span>
+                <input
+                  type="file"
+                  className="sr-only"
+                  accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                  required
+                  onChange={(event) => setConsentImportFile(event.target.files?.[0])}
+                />
+              </label>
+
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-white p-3.5 text-[13px] text-slate-700 transition hover:border-slate-300">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-[#c25e2a]"
+                  checked={consentImportConfirmed}
+                  onChange={(event) => setConsentImportConfirmed(event.target.checked)}
+                />
+                <span>
+                  I verified that every listed person explicitly consented to receive WhatsApp messages from N-CUT
+                  Abrasives.
+                </span>
+              </label>
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  className="primary-button px-5 py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={consentImportBusy || !consentImportFile || !consentImportConfirmed}
+                >
+                  {consentImportBusy ? 'Importing consent…' : 'Import contacts and consent'}
+                </button>
+              </div>
+            </div>
+          </div>
         </form>
       )}
       <section className="panel table-panel customer-table-panel">

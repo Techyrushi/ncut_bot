@@ -10,6 +10,12 @@ import { RevokedToken } from './revoked-token.model';
 import { User } from './user.model';
 import { WebhookEvent } from './webhook-event.model';
 import { WorkspaceSettings } from './workspace-settings.model';
+import {
+  MetaBusinessAsset,
+  MetaBusinessConnection,
+  MetaBusinessPortfolio,
+  MetaIntegrationLog,
+} from './meta-integration.model';
 
 const models = [
   ActivityLog,
@@ -25,6 +31,10 @@ const models = [
   User,
   WebhookEvent,
   WorkspaceSettings,
+  MetaBusinessConnection,
+  MetaBusinessPortfolio,
+  MetaBusinessAsset,
+  MetaIntegrationLog,
 ];
 
 export async function createModelIndexes(): Promise<void> {
